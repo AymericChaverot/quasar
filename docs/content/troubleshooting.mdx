@@ -58,6 +58,7 @@ Common causes:
 | The clone fails on a private repository | No token, or a token whose scope doesn't match. See [Git credentials](/server/credentials/#git-credentials). |
 | The image can't be pulled | Private registry not configured. See [image registries](/server/credentials/#image-registries). |
 | `a deploy is already in progress` | One deployment at a time per application. The webhook answers `429`, the API `409`. |
+| The log ends with `signal: killed` | The deployment took over 60 minutes and was stopped, or the server ran out of memory. Deploying again resumes from the build steps already finished. |
 | The container starts then stops | The application's own problem: read its logs in the **Logs** tab. |
 
 If a new version misbehaves, [roll back](/applications/logs-history/#rolling-back) from the deployment history.

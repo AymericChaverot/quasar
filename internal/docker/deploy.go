@@ -28,7 +28,9 @@ import (
 )
 
 const (
-	deployTimeout = 15 * time.Minute
+	// deployTimeout is there to end a deploy that hangs, not one that is slow:
+	// a stack compiling Rust on a small server can take over half an hour.
+	deployTimeout = 60 * time.Minute
 	keepBuilds    = 4 // git-built images kept per app for rollback
 
 	// readyTimeout bounds how long a new container gets to start serving
