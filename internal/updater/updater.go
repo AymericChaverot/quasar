@@ -29,6 +29,10 @@ import (
 // hour leaves the rest of that budget to the manual "Check for updates" button.
 const CheckInterval = 30 * time.Minute
 
+// topicRelease keeps the bell to one unread notification about new versions,
+// naming the latest.
+const topicRelease = "quasar-release"
+
 // Settings keys owned by the updater.
 const (
 	SettingLatestTag = "update_latest_tag"
@@ -103,6 +107,13 @@ func parse(tag string) [3]int {
 	return out
 }
 
+// releaseAlert is the notification that a version is out.
+func releaseAlert(tag string) notify.Alert {
+	return notify.Alert{Kind: notify.KindInfo, Title: "Quasar " + tag + " is available",
+		Text: "This server runs " + version.Version + ". Update from the System page.",
+		Link: "/system", Topic: topicRelease}
+}
+
 // StartChecker polls for new releases and notifies once per new tag.
 //
 // The first check runs shortly after boot rather than a full interval later.
@@ -123,8 +134,7 @@ func StartChecker(database *sql.DB, repo string) {
 			// mean a message every half hour until the update is applied.
 			if err == nil && latest != known && IsNewer(version.Version, latest) {
 				event.Info("update", "Quasar "+latest+" is available", "running "+version.Version)
-				notify.Raise(database, notify.Alert{Kind: notify.KindInfo, Title: "Quasar " + latest + " is available",
-					Text: "This server runs " + version.Version + ". Update from the System page.", Link: "/system"})
+				notify.Raise(database, releaseAlert(latest))
 			}
 			time.Sleep(CheckInterval)
 		}
