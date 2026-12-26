@@ -14,6 +14,12 @@ Two of these can be turned off in `/opt/quasar/docker-compose.yml`:
 | `EXEC: 1` | The web terminal and tasks. | Those two features stop working. |
 | `SESSION: 1` and `GRPC: 1` | Builds through Docker's own BuildKit. | `docker compose build` starts a **privileged** BuildKit container for each build. Keep them. |
 
+## Request headers
+
+PHP, CGI and similar programs read a header named `X_Auth_User` as if it were `X-Auth-User`, which would let a visitor pass off a header Traefik sets as its own. Traefik therefore drops every request header whose name holds anything but letters, digits and dashes before it reaches an application.
+
+If an application needs such a header (`X_Request_Id`, for instance), set `TRAEFIK_ALIAS_HEADERS=keep` in `/opt/quasar/.env` and run `docker compose up -d` in `/opt/quasar`. This applies to every application on the server.
+
 ## Accounts and sessions
 
 - Passwords are hashed with bcrypt.

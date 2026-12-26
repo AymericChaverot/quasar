@@ -3,7 +3,11 @@
 services:
 
   socket-proxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
+    # The project stopped publishing an image per version: 3.4 is the HAProxy
+    # branch, rebuilt every week with Alpine's fixes. The digest is what makes
+    # it the build this release was tested with; bump it with each release, and
+    # the System page tells every install it is behind.
+    image: tecnativa/docker-socket-proxy:3.4@sha256:c515059ceacd2c91caae8c89476d2bdd16d5380cd87fd408dabc11a1ba106c78
     container_name: quasar-socket-proxy
     restart: unless-stopped
     environment:
@@ -70,8 +74,17 @@ services:
     # (the System page tells them how), traefik.yml must not be edited in the
     # repository. On those installs the email is already in the file, and
     # filling it in again changes nothing.
+    #
+    # ALIAS_HEADERS is added to it the same way. PHP, CGI and the like read
+    # X_Auth_User as X-Auth-User, so a client could pass off a header Traefik
+    # sets as its own; delete drops every request header whose name holds
+    # anything but letters, digits and dashes. TRAEFIK_ALIAS_HEADERS=keep in
+    # .env turns that off for an application that needs such a header. Traefik
+    # only knows the option from 3.7.17 on and refuses to start on one it does
+    # not know, and the override file can hold an older version: hence the test.
     environment:
       ACME_EMAIL: ${ACME_EMAIL:-}
+      ALIAS_HEADERS: ${TRAEFIK_ALIAS_HEADERS:-delete}
     entrypoint:
       - /bin/sh
       - -c
@@ -79,6 +92,11 @@ services:
         set -e
         email=$$(printf '%s' "$$ACME_EMAIL" | sed 's/[&|\\]/\\&/g')
         sed "s|{{ACME_EMAIL}}|$$email|g" /etc/traefik/traefik.tmpl.yml > /etc/traefik/traefik.yml
+        version=$$(traefik version | sed -n 's/^Version: *v*//p')
+        oldest=$$(printf '%s\n' 3.7.17 "$$version" | sort -V | head -n 1)
+        if [ "$$oldest" = 3.7.17 ] && ! grep -q '^global:' /etc/traefik/traefik.yml; then
+          printf '\nglobal:\n  aliasHeadersStrategy: %s\n' "$$ALIAS_HEADERS" >> /etc/traefik/traefik.yml
+        fi
         exec traefik
     volumes:
       - ./traefik/traefik.yml:/etc/traefik/traefik.tmpl.yml:ro
