@@ -33,7 +33,7 @@ jobs:
       # Runs go vet among the rest; .golangci.yml is the single description of
       # what counts as a problem, shared with whatever editor the author uses.
       - name: Lint
-        uses: golangci/golangci-lint-action@v10
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           version: v2.16
       - name: Test
