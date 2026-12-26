@@ -31,6 +31,9 @@ type Alert struct {
 	Title, Text, Detail string
 	// Link is the dashboard page it is about.
 	Link string
+	// Topic makes the alert take the place, in the dashboard, of the unread
+	// one before it on the same topic. The channels still get every message.
+	Topic string
 }
 
 // Alert kinds, the dashboard's words for them.
@@ -61,7 +64,7 @@ func (a Alert) Message() string {
 // over every channel.
 func Raise(database *sql.DB, a Alert) {
 	if err := db.AddNotification(database, db.Notification{
-		Kind: a.Kind, Title: a.Title, Text: a.Text, Detail: a.Detail, Link: a.Link,
+		Kind: a.Kind, Title: a.Title, Text: a.Text, Detail: a.Detail, Link: a.Link, Topic: a.Topic,
 	}); err != nil {
 		event.Warning("notify", "keeping the alert in the notifications", err.Error())
 	}

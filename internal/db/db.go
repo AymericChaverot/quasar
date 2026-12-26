@@ -120,6 +120,14 @@ CREATE TABLE IF NOT EXISTS notifications_seen (
 	last_id INTEGER NOT NULL
 );
 
+-- Who had read a notification before a newer one on its topic replaced it:
+-- they keep it in their history, nobody else sees it any more.
+CREATE TABLE IF NOT EXISTS notifications_kept (
+	notification_id INTEGER NOT NULL,
+	user_id         INTEGER NOT NULL,
+	PRIMARY KEY (notification_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS metrics (
 	ts   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 	cpu  REAL NOT NULL,
@@ -428,6 +436,10 @@ var migrations = []string{
 	// token, which every token from before is), and when it stops working.
 	"ALTER TABLE api_tokens ADD COLUMN user_id INTEGER REFERENCES users(id) ON DELETE CASCADE",
 	"ALTER TABLE api_tokens ADD COLUMN expires_at DATETIME",
+	// What a notification gives the current state of, and whether a newer one
+	// on the same topic has taken its place.
+	"ALTER TABLE notifications ADD COLUMN topic TEXT NOT NULL DEFAULT ''",
+	"ALTER TABLE notifications ADD COLUMN replaced INTEGER NOT NULL DEFAULT 0",
 }
 
 // maxConns is how many connections the pool keeps: enough for the polls of a

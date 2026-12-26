@@ -1,6 +1,7 @@
 package db
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -64,6 +65,65 @@ func TestNotificationsPerPerson(t *testing.T) {
 	if c := CountNotifications(database, 1); c.Mine != 0 || c.Unread != 2 {
 		t.Fatalf("after removing user 1 %+v", c)
 	}
+}
+
+// A notification on a topic replaces the one before it for whoever had not
+// read that one, and only for them; other notifications are left alone.
+func TestNotificationsTopic(t *testing.T) {
+	database := openTestDB(t)
+	add := func(title, topic string) {
+		t.Helper()
+		if err := AddNotification(database, Notification{Kind: "info", Title: title, Topic: topic}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(user int64) {
+		t.Helper()
+		ns, err := Notifications(database, user, NotificationFilter{Limit: 1})
+		if err != nil || len(ns) == 0 {
+			t.Fatalf("nothing to read: %v", err)
+		}
+		if err := MarkNotificationsSeen(database, user, ns[0].ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(user int64, unread int, want ...string) {
+		t.Helper()
+		ns, err := Notifications(database, user, NotificationFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, n := range ns {
+			got = append(got, n.Title)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("user %d sees %q, want %q", user, got, want)
+		}
+		if c := CountNotifications(database, user); c.All != len(want) || c.Unread != unread {
+			t.Errorf("user %d counts %+v, want %d and %d unread", user, c, len(want), unread)
+		}
+		if n := UnreadNotifications(database, user); n != unread {
+			t.Errorf("user %d has %d unread, want %d", user, n, unread)
+		}
+	}
+
+	add("5 updates", "updates")
+	add("Disk over 85%", "")
+	add("7 updates", "updates")
+	check(1, 2, "7 updates", "Disk over 85%")
+
+	// User 1 has read the 7 and keeps them; user 2 has not.
+	read(1)
+	add("9 updates", "updates")
+	check(1, 1, "9 updates", "7 updates", "Disk over 85%")
+	check(2, 2, "9 updates", "Disk over 85%")
+	add("11 updates", "updates")
+	check(1, 1, "11 updates", "7 updates", "Disk over 85%")
+
+	// What was replaced does not come back once user 2 has read the rest.
+	read(2)
+	check(2, 0, "11 updates", "Disk over 85%")
 }
 
 // What is older than the retention goes when the next one is recorded.

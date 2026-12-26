@@ -28,6 +28,9 @@ const (
 	// settingHostNotified fingerprints the updates last announced, so the
 	// same list is not announced every day until it is installed.
 	settingHostNotified = "host_updates_notified"
+	// topicHostUpdates keeps the bell to one unread notification about the
+	// server's updates, however many times the list changed.
+	topicHostUpdates = "host-updates"
 )
 
 // StartHostChecks looks for updates on the server once a day, in the
@@ -111,7 +114,8 @@ func hostUpdatesAlert(pkgs []hostupdate.Package, reboot bool) notify.Alert {
 	if reboot {
 		text += " A restart is also needed for what was installed before."
 	}
-	return notify.Alert{Kind: notify.KindInfo, Title: hostUpdatesCount(len(pkgs)) + " waiting on the server", Text: text, Link: "/system"}
+	return notify.Alert{Kind: notify.KindInfo, Title: hostUpdatesCount(len(pkgs)) + " waiting on the server", Text: text,
+		Link: "/system", Topic: topicHostUpdates}
 }
 
 func hostUpdatesCount(n int) string {

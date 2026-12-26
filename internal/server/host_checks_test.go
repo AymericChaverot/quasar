@@ -69,4 +69,15 @@ func TestAnnounceHostUpdatesOnce(t *testing.T) {
 	if db.GetSetting(database, settingHostNotified) == first {
 		t.Fatal("a new list was not announced")
 	}
+
+	// The bell holds one notification, with the latest count.
+	write("kernel.x86_64  6.11.5-301.fc41  updates\ncurl.x86_64  8.9.1-2.fc41  updates\n")
+	s.announceHostUpdates(m)
+	got, err := db.Notifications(database, 1, db.NotificationFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Title != "2 updates waiting on the server" || !got[0].Unread {
+		t.Fatalf("the bell holds %+v", got)
+	}
 }

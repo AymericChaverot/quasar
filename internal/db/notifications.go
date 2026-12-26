@@ -29,23 +29,68 @@ type Notification struct {
 	Kind, Title, Text, Detail string
 	// Link is the page it is about, if there is one.
 	Link string
+	// Topic, when set, is what the notification gives the current state of:
+	// it takes the place of the previous one on the same topic for whoever
+	// had not read that one.
+	Topic string
 	// Unread is whether it came after the person last opened the bell.
 	Unread bool
 }
 
-// AddNotification records n, and forgets what is past the retention.
+// AddNotification records n, and forgets what is past the retention. On a
+// topic, it also replaces the one before it for whoever had not read it.
 func AddNotification(db *sql.DB, n Notification) error {
 	if n.At.IsZero() {
 		n.At = time.Now()
 	}
-	if _, err := db.Exec(`INSERT INTO notifications (ts, user_id, kind, title, text, detail, link)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		n.At.Unix(), n.UserID, n.Kind, n.Title, n.Text, n.Detail, n.Link); err != nil {
+	tx, err := db.Begin()
+	if err != nil {
 		return err
 	}
-	_, err := db.Exec(`DELETE FROM notifications WHERE ts < ?`, n.At.Add(-NotificationRetention).Unix())
+	defer func() { _ = tx.Rollback() }()
+	if n.Topic != "" {
+		if err := replaceTopic(tx, n.UserID, n.Topic); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO notifications (ts, user_id, kind, title, text, detail, link, topic)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.At.Unix(), n.UserID, n.Kind, n.Title, n.Text, n.Detail, n.Link, n.Topic); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM notifications WHERE ts < ?`, n.At.Add(-NotificationRetention).Unix()); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM notifications_kept
+		WHERE notification_id NOT IN (SELECT id FROM notifications)`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// replaceTopic takes the current notification on a topic out of the way of
+// the next one. An alert is one row for everybody but is read by each person
+// on their own, so those who had read it are written down and keep it in their
+// history; for the others it is gone.
+func replaceTopic(tx *sql.Tx, user int64, topic string) error {
+	const current = `user_id = ? AND topic = ? AND replaced = 0`
+	if _, err := tx.Exec(`INSERT OR IGNORE INTO notifications_kept (notification_id, user_id)
+		SELECT n.id, s.user_id FROM notifications n JOIN notifications_seen s ON s.last_id >= n.id
+		WHERE n.user_id = ? AND n.topic = ? AND n.replaced = 0`, user, topic); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM notifications WHERE `+current+`
+		AND id NOT IN (SELECT notification_id FROM notifications_kept)`, user, topic); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE notifications SET replaced = 1 WHERE `+current, user, topic)
 	return err
 }
+
+// visibleNotifications is the condition for a notification to be in a
+// person's history. It takes their id twice.
+const visibleNotifications = `(user_id = 0 OR user_id = ?)
+	AND (replaced = 0 OR id IN (SELECT notification_id FROM notifications_kept WHERE user_id = ?))`
 
 // NotificationFilter narrows the history one person sees.
 type NotificationFilter struct {
@@ -62,8 +107,8 @@ type NotificationFilter struct {
 // Notifications is what user may see of the history, newest first.
 func Notifications(db *sql.DB, user int64, f NotificationFilter) ([]Notification, error) {
 	seen := notificationsSeen(db, user)
-	where := []string{"(user_id = 0 OR user_id = ?)"}
-	args := []any{user}
+	where := []string{visibleNotifications}
+	args := []any{user, user}
 	switch f.Origin {
 	case "alerts":
 		where = append(where, "user_id = 0")
@@ -118,16 +163,16 @@ func CountNotifications(db *sql.DB, user int64) NotificationCounts {
 			COALESCE(SUM(user_id = 0), 0),
 			COALESCE(SUM(user_id != 0), 0),
 			COALESCE(SUM(id > ?), 0)
-		FROM notifications WHERE user_id = 0 OR user_id = ?`,
-		notificationsSeen(db, user), user).Scan(&c.All, &c.Alerts, &c.Mine, &c.Unread)
+		FROM notifications WHERE `+visibleNotifications,
+		notificationsSeen(db, user), user, user).Scan(&c.All, &c.Alerts, &c.Mine, &c.Unread)
 	return c
 }
 
 // UnreadNotifications is the number on the bell.
 func UnreadNotifications(db *sql.DB, user int64) int {
 	var n int
-	_ = db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE (user_id = 0 OR user_id = ?) AND id > ?`,
-		user, notificationsSeen(db, user)).Scan(&n)
+	_ = db.QueryRow(`SELECT COUNT(*) FROM notifications WHERE `+visibleNotifications+` AND id > ?`,
+		user, user, notificationsSeen(db, user)).Scan(&n)
 	return n
 }
 
@@ -145,6 +190,9 @@ func MarkNotificationsSeen(db *sql.DB, user, upTo int64) error {
 // what it had read.
 func DeleteUserNotifications(db *sql.DB, user int64) error {
 	if _, err := db.Exec(`DELETE FROM notifications WHERE user_id = ?`, user); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`DELETE FROM notifications_kept WHERE user_id = ?`, user); err != nil {
 		return err
 	}
 	_, err := db.Exec(`DELETE FROM notifications_seen WHERE user_id = ?`, user)
