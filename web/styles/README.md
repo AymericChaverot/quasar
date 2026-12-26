@@ -14,7 +14,7 @@ go generate ./web
 
 which runs `tailwindcss -i styles/app.css -o static/app.css` in `web/`. It wants
 the standalone Tailwind CLI on the `PATH`, at the version CI checks the file
-with (`TAILWIND_VERSION` in `.github/workflows/ci.yml`, currently **4.3.3**):
+with (`TAILWIND_VERSION` in `.github/workflows/ci.yml`, currently **4.3.5**):
 download `tailwindcss-<os>-<arch>` from
 <https://github.com/tailwindlabs/tailwindcss/releases> and rename it.
 

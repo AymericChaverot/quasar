@@ -20,7 +20,7 @@ jobs:
       # `go generate ./web` never ships a page with missing styles.
       - name: Stylesheet is current
         env:
-          TAILWIND_VERSION: 4.3.3
+          TAILWIND_VERSION: 4.3.5
         run: |
           base="https://github.com/tailwindlabs/tailwindcss/releases/download/v${TAILWIND_VERSION}"
           cd "$RUNNER_TEMP"
@@ -33,9 +33,9 @@ jobs:
       # Runs go vet among the rest; .golangci.yml is the single description of
       # what counts as a problem, shared with whatever editor the author uses.
       - name: Lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10
         with:
-          version: v2.15
+          version: v2.16
       - name: Test
         run: go test ./...
       - name: Docker build
