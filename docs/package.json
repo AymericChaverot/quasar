@@ -10,8 +10,14 @@
     "gen:icons": "node scripts/gen-icons.mjs"
   },
   "dependencies": {
-    "astro": "^7.4.4",
+    "astro": "^7.5.3",
     "yaml": "^2.9.1",
-    "zenith-docs": "github:AymericChaverot/zenith-docs#v0.6.1"
+    "zenith-docs": "github:AymericChaverot/zenith-docs#v0.6.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "^7.0.0",
+      "css-what": "^8.1.0"
+    }
   }
 }
